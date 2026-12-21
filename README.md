@@ -19,6 +19,184 @@
 
 ---
 
+## 🐧 Linux x64
+
+This fork ports PCSX2-MCP to Linux. Same 30 tools, same DebugServer protocol, and
+the same tool output as the Windows version (checked by the test suite, see
+[Tests](#tests-linux)).
+
+### Quick start (release bundle)
+
+1. Download `PCSX2-MCP-linux-x64.tar.xz` from the release and extract it.
+2. Run `./setup-mcp.sh`. It checks Node.js (18+) and registers the `pcsx2` MCP server
+   with Claude Code (`claude mcp add`), Gemini CLI, Antigravity and Claude Desktop when it finds them,
+   and prints a VS Code snippet.
+3. Run `./run-pcsx2.sh` (or `./run-pcsx2.sh /path/to/game.iso`), boot a game, then ask your
+   assistant: *"Connect to PCSX2 and show me the thread list"*.
+
+The terminal shows `[DebugServer] Listening on 127.0.0.1:21512` once a game has booted.
+For the Pine tools (game info, save states) enable **Settings → Advanced → Enable PINE**.
+
+The bundle ships the PCSX2 AppImage itself; `run-pcsx2.sh` only starts it and downloads nothing.
+The AppImage is not in this git repository (build it with `scripts/package-linux.sh`). It is
+PCSX2 (commit in `source/PCSX2-SOURCE.txt`) built with Qt 6.12.1. It needs glibc 2.38 or newer (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch, ...).
+
+### First-time setup (step by step)
+
+These steps start from a clean Linux x64 machine. Commands are for Ubuntu 24.04. Other distros need glibc 2.38 or newer; replace `apt` with your package manager.
+
+#### 1. Install the system packages
+```bash
+sudo apt update
+sudo apt install -y nodejs npm git xz-utils libfuse2t64 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+node --version   # must be v18 or newer
+```
+
+#### 2. Install an AI client (Claude Code)
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+claude            # log in once, then exit with /exit
+```
+
+#### 3. Get the bundle
+Download `PCSX2-MCP-linux-x64.tar.xz` from the release, then:
+```bash
+mkdir -p ~/pcsx2-mcp && cd ~/pcsx2-mcp
+tar -xJf ~/Downloads/PCSX2-MCP-linux-x64.tar.xz
+cd PCSX2-MCP-linux-x64
+```
+
+#### 4. Register the MCP server
+```bash
+./setup-mcp.sh
+claude mcp list     # should show: pcsx2 ... ✓ Connected
+```
+
+#### 5. First PCSX2 launch
+```bash
+./run-pcsx2.sh
+```
+- The setup wizard runs once. Point it to a BIOS dumped from your own PS2. PCSX2 can't run games without one.
+- Add your games folder.
+- Optional, for the game info and save state tools: Settings → Advanced → Enable PINE (slot 28011).
+
+#### 6. Debug a game
+1. Boot a game in PCSX2. The terminal prints `[DebugServer] Listening on 127.0.0.1:21512`.
+2. In another terminal, run `claude`.
+3. Ask: `Connect to PCSX2 and show me the thread list`.
+
+#### 7. Optional: run the test suite (from a clone)
+The release bundle does not include the test suite; it only has the end-to-end smoke test
+(see below). To run the differential tests, use a clone of this repository:
+```bash
+sudo apt install -y cmake ninja-build g++
+git clone https://github.com/Oak-CMC/PCSX2-MCP-Linux
+cd PCSX2-MCP-Linux/pcsx2-mcp-server
+npm install --include=dev   # dev dependencies are needed, otherwise tsc is missing
+npm test                    # builds the test servers, then runs every suite
+```
+
+#### Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `pcsx2_connect`: DebugServer refused | A game must be running; the server starts on boot. Check that port 21512 is free. |
+| Pine ❌ | Enable PINE in Settings → Advanced. The socket is `$XDG_RUNTIME_DIR/pcsx2.sock` (usually `/run/user/<uid>/pcsx2.sock`). The MCP server also looks there when its client starts it without `XDG_RUNTIME_DIR`; for any other location set `PCSX2_PINE_SOCKET=<path>` in the MCP config's `env`. |
+| AppImage won't start (FUSE) | Install `libfuse2t64`, or run `APPIMAGE_EXTRACT_AND_RUN=1 ./run-pcsx2.sh`. |
+| `GLIBC_2.38 not found` | The distro is too old. Use Ubuntu 24.04+, Fedora 39+ or Arch. |
+| Tools missing in Claude | Run `claude mcp list`, re-run `./setup-mcp.sh`, then restart `claude`. |
+
+Optional check, with no BIOS needed: `sudo apt install -y xvfb python3 && tests/run-e2e.sh ./run-pcsx2.sh` should end with `E2E OK`.
+
+### What is different on Linux
+
+| | Windows (original) | Linux (this port) |
+|---|---|---|
+| DebugServer | `pcsx2-plugin/DebugServer.cpp`, older PCSX2 API | `pcsx2-plugin/linux/DebugServer.cpp`, current PCSX2 API, POSIX sockets (`poll`, `MSG_NOSIGNAL`, joinable server thread) |
+| Pine IPC | TCP `127.0.0.1:28011` | Unix socket `$XDG_RUNTIME_DIR/pcsx2.sock` (what PCSX2 uses on Linux) |
+| PS2Recomp root | `E:\...` | `$PS2RECOMP_ROOT`, default `~/PS2Recomp` |
+| Setup | `setup-mcp.bat` | `setup-mcp.sh` |
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `PCSX2_DEBUG_SERVER_PORT` | DebugServer port in PCSX2 and default `debug_port` in the MCP server (21512) |
+| `PCSX2_DEBUG_SERVER=0` | Don't start the DebugServer |
+| `PCSX2_PINE_SOCKET` | Explicit Pine socket path |
+| `PCSX2_PINE_TRANSPORT=tcp` | Use Pine over TCP instead of the Unix socket |
+| `PS2RECOMP_ROOT` | PS2Recomp checkout used by the `ps2recomp_*` tools |
+
+Port notes (behaviour kept identical to the original on purpose):
+- Current PCSX2 removed `MEMCHECK_LOG`. Watchpoints with `action: "log"` now use PCSX2's
+  "log when hit + continue" instrumentation, and `"both"` logs and breaks.
+- `list_breakpoints` returns the breakpoints of both CPUs, because PCSX2's
+  `CBreakPoints::GetBreakpoints(cpu, true)` does.
+- `pcsx2_connect` prints `PC=0x0x...` (the original adds a second `0x`).
+
+### Building from source on Linux
+
+Prerequisites: clang, lld, CMake 3.22+, Ninja, curl and python3
+(Ubuntu: `sudo apt install clang lld cmake ninja-build curl python3`). The build script checks
+for them before it starts. If a configure step fails (for example because lld was missing),
+delete the build directory with `rm -rf <pcsx2>/build` before running the script again, because
+CMake caches the failed compiler check.
+
+```bash
+# Upstream PCSX2; the build script applies pcsx2-plugin/linux/pcsx2-debugserver.patch
+# (DebugServer + VMManager hooks + core_test tests). The patch targets PCSX2 commit ff51412.
+git clone https://github.com/PCSX2/pcsx2 && git -C pcsx2 checkout ff51412
+
+scripts/build-pcsx2-linux.sh pcsx2 ~/pcsx2-deps     # applies the patch, deps from conda-forge, then PCSX2 + core_test
+scripts/package-linux.sh pcsx2 ~/pcsx2-deps release # AppImage + MCP server -> release/PCSX2-MCP-linux-x64.tar.xz
+
+cd pcsx2-mcp-server && npm ci && npm run build      # MCP server only
+```
+
+The source build (`pcsx2/build/bin/pcsx2-qt`) uses the libraries in the deps folder
+(`~/pcsx2-deps/lib` above, or `~/.cache/pcsx2-mcp/deps/lib` by default). The build script
+links that folder into the binary's search path, so it runs as is; keep the folder in place.
+A build made before this was added fails with an error such as
+`libkddockwidgets-qt6.so.3: cannot open shared object file`. Re-run the build script to relink
+it, or start it with the deps on the library path:
+
+```bash
+LD_LIBRARY_PATH=~/pcsx2-deps/lib pcsx2/build/bin/pcsx2-qt
+LD_LIBRARY_PATH=~/pcsx2-deps/lib tests/e2e/run-e2e.sh pcsx2/build/bin/pcsx2-qt
+```
+
+<a id="tests-linux"></a>
+### Tests
+
+Run from a clone of this repository (the release bundle does not include these tests).
+They need Node.js 18+, CMake, Ninja and g++:
+
+```bash
+sudo apt install -y cmake ninja-build g++
+cd pcsx2-mcp-server
+npm install --include=dev   # otherwise tsc is missing
+npm test                    # builds the test servers, then runs every suite
+```
+
+- **DebugServer differential test** (`test/debugserver-diff.test.mjs`): the original
+  `pcsx2-plugin/DebugServer.cpp`, unmodified, and the Linux port are both compiled against
+  the same deterministic fake emulator (`tests/debugserver/fake`). About 170 stateful
+  requests covering all commands (registers, memory, disassembly, expressions, breakpoints,
+  watchpoints, stepping, threads, modules, backtraces, errors) must get byte-identical replies.
+  Also checks line framing, 64 KiB replies and clients that hang up early.
+- **MCP differential test** (`test/mcp-diff.test.mjs`): the original MCP server
+  (`test/reference/original`, unmodified) with the original DebugServer and Pine over TCP,
+  against the Linux MCP server with the Linux DebugServer and Pine over a Unix socket.
+  All 30 tools and both resources must return identical text.
+- **Pine socket tests** (`test/pine-socket.test.mjs`).
+- **PCSX2 unit tests**: `core_test --gtest_filter='DebugServer*'`, in a PCSX2 built with
+  `pcsx2-plugin/linux/pcsx2-debugserver.patch` (`scripts/build-pcsx2-linux.sh`), runs
+  the DebugServer against the real PCSX2 debug interfaces, breakpoints, expression parser and
+  disassembler.
+- **End-to-end** (`tests/e2e/run-e2e.sh <pcsx2-qt or AppImage>`): boots the real PCSX2 under
+  Xvfb on a blank GS dump (no BIOS needed), enables Pine, and drives it through the MCP server.
+
+---
+
 ## ⚠️ Repository vs Release — Read This First
 
 > **This git repo does NOT contain the full PCSX2 source code.**
@@ -245,7 +423,13 @@ Translates MCP tool calls into DebugServer TCP commands. Also supports **Pine IP
 PCSX2-MCP/                       ← source code only, lightweight
 ├── pcsx2-plugin/
 │   ├── DebugServer.cpp          ← our custom patch for PCSX2 (this is the only PCSX2 modification)
-│   └── DebugServer.h
+│   ├── DebugServer.h
+│   └── linux/                   ← Linux port: DebugServer.{h,cpp} + pcsx2-debugserver.patch
+├── tests/
+│   ├── debugserver/             ← fake emulator + CMake harness for the differential test
+│   └── e2e/                     ← end-to-end test against a real PCSX2 build
+├── scripts/                     ← build-pcsx2-linux.sh, package-linux.sh
+├── setup-mcp.sh / run-pcsx2.sh  ← Linux setup and launcher
 ├── pcsx2-mcp-server/
 │   ├── src/index.ts             ← MCP server source (TypeScript)
 │   ├── src/debug-server-client.ts

@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 /**
- * PCSX2 ULTIMATE MCP Server v2.0
+ * PCSX2 ULTIMATE MCP Server v2.0 (Linux port)
+ *
+ * Same tools and same tool output as the Windows server. Linux specifics:
+ *   - Pine IPC goes through PCSX2's Unix socket ($XDG_RUNTIME_DIR/pcsx2.sock)
+ *     instead of TCP 28011 (see pine-client.ts).
+ *   - PS2RECOMP_ROOT defaults to ~/PS2Recomp instead of a Windows path.
+ *   - PCSX2_DEBUG_SERVER_PORT sets the default DebugServer port (21512).
  * 
  * 3-tier connection priority:
  *   1. Custom DebugServer (port 21512) — FULL 128-bit, native disasm, expressions, conditional BP
@@ -19,13 +25,18 @@ import { z } from 'zod';
 import { DebugServerClient } from './debug-server-client.js';
 import { PineClient, EmuStatus } from './pine-client.js';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 // ===== State =====
 let debugServer: DebugServerClient | null = null;
 let pine: PineClient | null = null;
 const memSnapshots = new Map<string, { addr: number; data: Buffer }>();
-const PS2RECOMP_ROOT = process.env.PS2RECOMP_ROOT || 'E:\\Programmi VARI\\PROGETTI\\PS2Recomp';
+const PS2RECOMP_ROOT = process.env.PS2RECOMP_ROOT || (process.platform === 'win32' ? 'E:\\Programmi VARI\\PROGETTI\\PS2Recomp' : path.join(os.homedir(), 'PS2Recomp'));
+const DEFAULT_DEBUG_PORT = (() => {
+  const p = parseInt(process.env.PCSX2_DEBUG_SERVER_PORT || '', 10);
+  return p > 0 && p < 65536 ? p : 21512;
+})();
 
 // ===== Helpers =====
 function parseAddr(s: string): number { return parseInt(s.replace(/^0x/i, ''), 16); }
@@ -70,8 +81,8 @@ const server = new McpServer({ name: 'pcsx2-ultimate-debugger', version: '2.0.0'
 //  TOOL: pcsx2_connect
 // ==========================================================
 server.tool('pcsx2_connect',
-  'Connect to PCSX2. Tries DebugServer (21512), then Pine (28011). DebugServer gives FULL access (128-bit regs, expressions, conditional BP, native disasm). Pine gives memory + game info.',
-  { debug_port: z.number().default(21512).describe('DebugServer port'), pine_port: z.number().default(28011).describe('Pine IPC port'), mode: z.enum(['auto', 'debug', 'pine']).default('auto') },
+  'Connect to PCSX2. Tries DebugServer (TCP 21512), then Pine (slot 28011; on Linux the $XDG_RUNTIME_DIR/pcsx2.sock Unix socket). DebugServer gives FULL access (128-bit regs, expressions, conditional BP, native disasm). Pine gives memory + game info.',
+  { debug_port: z.number().default(DEFAULT_DEBUG_PORT).describe('DebugServer port'), pine_port: z.number().default(28011).describe('Pine IPC slot (TCP port on Windows, socket suffix on Linux)'), mode: z.enum(['auto', 'debug', 'pine']).default('auto') },
   async ({ debug_port, pine_port, mode }) => {
     const results: string[] = [];
     // Try DebugServer
@@ -599,7 +610,7 @@ server.resource('debug_protocol', 'ps2://debug_protocol', async () => ({
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error('PCSX2 ULTIMATE MCP Server v2.0 running');
+  console.error(`PCSX2 ULTIMATE MCP Server v2.0 running (${process.platform})`);
   console.error(`PS2Recomp root: ${PS2RECOMP_ROOT}`);
 }
 main().catch(e => { console.error('Fatal:', e); process.exit(1); });
