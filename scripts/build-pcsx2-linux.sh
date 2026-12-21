@@ -15,9 +15,16 @@
 #     This is how the published bundle was built; it only needs github.com,
 #     conda.anaconda.org and archive.ubuntu.com.
 #
-# Requirements: clang, lld, cmake >= 3.22, ninja, curl, python3.
+# Requirements: clang, lld (ld.lld), cmake >= 3.22, ninja, curl, python3.
 # Output: <pcsx2 source dir>/build/bin/pcsx2-qt
 set -euo pipefail
+
+for tool in clang clang++ ld.lld cmake ninja curl python3; do
+	if ! command -v "$tool" > /dev/null 2>&1; then
+		echo "error: $tool not found (Ubuntu: sudo apt install clang lld cmake ninja-build curl python3)" >&2
+		exit 1
+	fi
+done
 
 SRC=$(realpath "${1:?usage: $0 <pcsx2 source dir> [deps prefix]}")
 DEPS=$(realpath -m "${2:-$HOME/.cache/pcsx2-mcp/deps}")

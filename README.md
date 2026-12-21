@@ -135,6 +135,12 @@ Port notes (behaviour kept identical to the original on purpose):
 
 ### Building from source on Linux
 
+Prerequisites: clang, lld, CMake 3.22+, Ninja, curl and python3
+(Ubuntu: `sudo apt install clang lld cmake ninja-build curl python3`). The build script checks
+for them before it starts. If a configure step fails (for example because lld was missing),
+delete the build directory with `rm -rf <pcsx2>/build` before running the script again, because
+CMake caches the failed compiler check.
+
 ```bash
 # Upstream PCSX2; the build script applies pcsx2-plugin/linux/pcsx2-debugserver.patch
 # (DebugServer + VMManager hooks + core_test tests). The patch targets PCSX2 commit ff51412.
