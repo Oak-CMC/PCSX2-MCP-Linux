@@ -3,9 +3,9 @@
 #
 # Usage: scripts/build-pcsx2-linux.sh <pcsx2 source dir> [deps prefix]
 #
-# The PCSX2 source must contain the DebugServer, either:
-#   - the fork branch: git clone -b claude/project-thread-kpz0mu https://github.com/Lucas-CG/pcsx2
-#   - or upstream PCSX2 with the patch: git apply pcsx2-plugin/linux/pcsx2-debugserver.patch
+# <pcsx2 source dir> is an upstream PCSX2 checkout. If it does not have the DebugServer yet,
+# pcsx2-plugin/linux/pcsx2-debugserver.patch is applied to it (DebugServer, VMManager hooks and
+# core_test tests). The patch was made against PCSX2 commit ff51412 (PCSX2_PATCH_BASE below).
 #
 # Dependencies:
 #   * If [deps prefix] already holds PCSX2's dependencies (for example from PCSX2's own
@@ -28,9 +28,18 @@ KDDW_VERSION=2.4.1
 
 mkdir -p "$WORK"
 
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+PATCH="$HERE/pcsx2-plugin/linux/pcsx2-debugserver.patch"
+PCSX2_PATCH_BASE=ff51412
+
 if [ ! -f "$SRC/pcsx2/DebugTools/DebugServer.cpp" ]; then
-	echo "error: $SRC has no pcsx2/DebugTools/DebugServer.cpp; apply pcsx2-plugin/linux/pcsx2-debugserver.patch first" >&2
-	exit 1
+	echo "==> Applying $(basename "$PATCH") to $SRC"
+	if ! git -C "$SRC" apply --check "$PATCH" 2>/dev/null; then
+		echo "error: $(basename "$PATCH") does not apply to $SRC." >&2
+		echo "       It was made against PCSX2 $PCSX2_PATCH_BASE; try: git -C \"$SRC\" checkout $PCSX2_PATCH_BASE" >&2
+		exit 1
+	fi
+	git -C "$SRC" apply "$PATCH"
 fi
 
 if [ ! -f "$DEPS/lib/cmake/Qt6/Qt6Config.cmake" ]; then

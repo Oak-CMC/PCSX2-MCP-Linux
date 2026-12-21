@@ -69,11 +69,11 @@ Port notes (behaviour kept identical to the original on purpose):
 ### Building from source on Linux
 
 ```bash
-# PCSX2 with the DebugServer: the fork branch, or upstream + patch
-git clone -b claude/project-thread-kpz0mu https://github.com/Lucas-CG/pcsx2
-#   or: git clone https://github.com/PCSX2/pcsx2 && git -C pcsx2 apply ../pcsx2-plugin/linux/pcsx2-debugserver.patch
+# Upstream PCSX2; the build script applies pcsx2-plugin/linux/pcsx2-debugserver.patch
+# (DebugServer + VMManager hooks + core_test tests). The patch targets PCSX2 commit ff51412.
+git clone https://github.com/PCSX2/pcsx2 && git -C pcsx2 checkout ff51412
 
-scripts/build-pcsx2-linux.sh pcsx2 ~/pcsx2-deps     # deps from conda-forge, then PCSX2 + core_test
+scripts/build-pcsx2-linux.sh pcsx2 ~/pcsx2-deps     # applies the patch, deps from conda-forge, then PCSX2 + core_test
 scripts/package-linux.sh pcsx2 ~/pcsx2-deps release # AppImage + MCP server -> release/PCSX2-MCP-linux-x64.tar.xz
 
 cd pcsx2-mcp-server && npm ci && npm run build      # MCP server only
