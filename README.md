@@ -37,8 +37,64 @@ the same tool output as the Windows version (checked by the test suite, see
 The terminal shows `[DebugServer] Listening on 127.0.0.1:21512` once a game has booted.
 For the Pine tools (game info, save states) enable **Settings → Advanced → Enable PINE**.
 
-The bundle is an AppImage of PCSX2 (commit in `source/PCSX2-SOURCE.txt`) built with
-Qt 6.12.1. It needs glibc 2.38 or newer (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch, ...).
+The bundle ships the PCSX2 AppImage itself; `run-pcsx2.sh` only starts it and downloads nothing.
+The AppImage is not in this git repository (build it with `scripts/package-linux.sh`). It is
+PCSX2 (commit in `source/PCSX2-SOURCE.txt`) built with Qt 6.12.1. It needs glibc 2.38 or newer (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch, ...).
+
+### First-time setup (step by step)
+
+These steps start from a clean Linux x64 machine. Commands are for Ubuntu 24.04. Other distros need glibc 2.38 or newer; replace `apt` with your package manager.
+
+#### 1. Install the system packages
+```bash
+sudo apt update
+sudo apt install -y nodejs npm git xz-utils libfuse2t64 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+node --version   # must be v18 or newer
+```
+
+#### 2. Install an AI client (Claude Code)
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+claude            # log in once, then exit with /exit
+```
+
+#### 3. Get the bundle
+Download `PCSX2-MCP-linux-x64.tar.xz` from the release, then:
+```bash
+mkdir -p ~/pcsx2-mcp && cd ~/pcsx2-mcp
+tar -xJf ~/Downloads/PCSX2-MCP-linux-x64.tar.xz
+cd PCSX2-MCP-linux-x64
+```
+
+#### 4. Register the MCP server
+```bash
+./setup-mcp.sh
+claude mcp list     # should show: pcsx2 ... ✓ Connected
+```
+
+#### 5. First PCSX2 launch
+```bash
+./run-pcsx2.sh
+```
+- The setup wizard runs once. Point it to a BIOS dumped from your own PS2. PCSX2 can't run games without one.
+- Add your games folder.
+- Optional, for the game info and save state tools: Settings → Advanced → Enable PINE (slot 28011).
+
+#### 6. Debug a game
+1. Boot a game in PCSX2. The terminal prints `[DebugServer] Listening on 127.0.0.1:21512`.
+2. In another terminal, run `claude`.
+3. Ask: `Connect to PCSX2 and show me the thread list`.
+
+#### Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `pcsx2_connect`: DebugServer refused | A game must be running; the server starts on boot. Check that port 21512 is free. |
+| Pine ❌ | Enable PINE in Settings → Advanced. The socket is `$XDG_RUNTIME_DIR/pcsx2.sock`. |
+| AppImage won't start (FUSE) | Install `libfuse2t64`, or run `APPIMAGE_EXTRACT_AND_RUN=1 ./run-pcsx2.sh`. |
+| `GLIBC_2.38 not found` | The distro is too old. Use Ubuntu 24.04+, Fedora 39+ or Arch. |
+| Tools missing in Claude | Run `claude mcp list`, re-run `./setup-mcp.sh`, then restart `claude`. |
+
+Optional check, with no BIOS needed: `sudo apt install -y xvfb python3 && tests/run-e2e.sh ./run-pcsx2.sh` should end with `E2E OK`.
 
 ### What is different on Linux
 
