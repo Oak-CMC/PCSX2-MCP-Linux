@@ -11,6 +11,25 @@ set -euo pipefail
 PCSX2_BIN=${1:?usage: $0 <pcsx2-qt | AppRun | AppImage>}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+MCP_SERVER="$ROOT/pcsx2-mcp-server/dist/index.js"
+
+if [ -d "$PCSX2_BIN" ] || [ ! -x "$PCSX2_BIN" ]; then
+	echo "error: $PCSX2_BIN is not an executable file." >&2
+	echo "       Pass the PCSX2 binary itself, e.g. <pcsx2>/build/bin/pcsx2-qt, not the build/bin directory." >&2
+	exit 1
+fi
+for tool in xvfb-run python3 node; do
+	if ! command -v "$tool" > /dev/null 2>&1; then
+		echo "error: $tool not found (Ubuntu: sudo apt install xvfb python3 nodejs)" >&2
+		exit 1
+	fi
+done
+if [ ! -f "$MCP_SERVER" ]; then
+	echo "error: $MCP_SERVER not found." >&2
+	echo "       Build the MCP server first: cd pcsx2-mcp-server && npm install --include=dev && npm run build" >&2
+	exit 1
+fi
+
 WORK=$(mktemp -d)
 cleanup() {
 	# xvfb-run runs in its own process group (setsid): stop PCSX2 and Xvfb with it.
@@ -47,13 +66,21 @@ if (echo > "/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
 	echo "Port $PORT is already in use; stop the other PCSX2 or set PCSX2_DEBUG_SERVER_PORT." >&2
 	exit 1
 fi
+echo "==> Starting PCSX2 (log: $WORK/pcsx2.log)"
 setsid xvfb-run -a "$PCSX2_BIN" -earlyconsolelog -nogui "$WORK/blank.gs" > "$WORK/pcsx2.log" 2>&1 &
 PCSX2_PID=$!
 
+echo "==> Waiting for DebugServer (up to 90 s)"
 for _ in $(seq 1 90); do
 	if grep -q "\[DebugServer\] Listening" "$WORK/pcsx2.log" 2>/dev/null; then break; fi
+	if ! kill -0 "$PCSX2_PID" 2>/dev/null; then
+		echo "PCSX2 exited early. Log:" >&2
+		cat "$WORK/pcsx2.log" >&2
+		exit 1
+	fi
 	sleep 1
 done
 grep -q "\[DebugServer\] Listening" "$WORK/pcsx2.log" || { echo "DebugServer did not start:"; cat "$WORK/pcsx2.log"; exit 1; }
 
-node "$HERE/e2e.mjs" "$ROOT/pcsx2-mcp-server/dist/index.js" "$PORT"
+echo "==> Running MCP e2e"
+node "$HERE/e2e.mjs" "$MCP_SERVER" "$PORT"
