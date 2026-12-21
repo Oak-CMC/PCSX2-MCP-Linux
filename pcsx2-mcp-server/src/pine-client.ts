@@ -1,7 +1,14 @@
 /**
- * Pine IPC Client — PCSX2's built-in IPC protocol (TCP port 28011)
+ * Pine IPC Client — PCSX2's built-in IPC protocol
  * Can read/write memory, get game info, save/load states
  * Works with vanilla PCSX2 — no patches required
+ *
+ * TRANSPORT (see PCSX2/pcsx2/PINE.cpp, PINEServer::Initialize):
+ *   Windows      → TCP 127.0.0.1:<slot>            (default slot 28011)
+ *   Linux / BSD  → Unix socket $XDG_RUNTIME_DIR/pcsx2.sock  (falls back to /tmp)
+ *   macOS        → Unix socket $TMPDIR/pcsx2.sock
+ *   A slot other than 28011 appends ".<slot>" to the socket name.
+ *   Override with PCSX2_PINE_SOCKET=<path>, or force TCP with PCSX2_PINE_TRANSPORT=tcp.
  *
  * Protocol reference: PCSX2/pcsx2/PINE.cpp (ParseCommand)
  *
@@ -20,6 +27,25 @@
  */
 
 import * as net from 'node:net';
+import * as path from 'node:path';
+
+export const PINE_DEFAULT_SLOT = 28011;
+
+/** Unix socket path PCSX2 listens on for a given Pine slot (non-Windows). */
+export function pineSocketPath(slot: number = PINE_DEFAULT_SLOT, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (env.PCSX2_PINE_SOCKET) return env.PCSX2_PINE_SOCKET;
+  const runtimeDir = platform === 'darwin' ? env.TMPDIR : env.XDG_RUNTIME_DIR;
+  let p = runtimeDir ? path.join(runtimeDir, 'pcsx2.sock') : '/tmp/pcsx2.sock';
+  if (slot !== PINE_DEFAULT_SLOT) p += '.' + slot;
+  return p;
+}
+
+/** Whether Pine is reached over TCP (Windows) or a Unix socket (everything else). */
+export function pineUsesTcp(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
+  if (env.PCSX2_PINE_TRANSPORT === 'tcp') return true;
+  if (env.PCSX2_PINE_TRANSPORT === 'unix') return false;
+  return platform === 'win32';
+}
 
 // ============================================================
 //  Opcodes — MUST match PCSX2's PINE.cpp IPCCommand enum exactly
@@ -60,12 +86,23 @@ export class PineClient {
     this.port = port;
   }
 
+  /** Where connect() goes: "host:port" on Windows, the Unix socket path elsewhere. */
+  endpoint(): string {
+    return pineUsesTcp() ? `${this.host}:${this.port}` : pineSocketPath(this.port);
+  }
+
   async connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.socket = new net.Socket();
-      this.socket.setNoDelay(true);  // disable Nagle for low-latency IPC
       const timeout = setTimeout(() => { this.socket?.destroy(); reject(new Error('Pine timeout')); }, 3000);
-      this.socket.connect(this.port, this.host, () => { clearTimeout(timeout); this.connected = true; resolve(); });
+      const onConnect = () => { clearTimeout(timeout); this.connected = true; resolve(); };
+      if (pineUsesTcp()) {
+        this.socket.setNoDelay(true);  // disable Nagle for low-latency IPC
+        this.socket.connect(this.port, this.host, onConnect);
+      } else {
+        // PCSX2 on Linux/macOS only exposes Pine through a Unix domain socket.
+        this.socket.connect(pineSocketPath(this.port), onConnect);
+      }
       this.socket.on('error', (e) => { clearTimeout(timeout); this.connected = false; reject(e); });
       this.socket.on('close', () => { this.connected = false; });
     });
