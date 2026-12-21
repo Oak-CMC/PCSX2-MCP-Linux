@@ -6,6 +6,7 @@
  * TRANSPORT (see PCSX2/pcsx2/PINE.cpp, PINEServer::Initialize):
  *   Windows      → TCP 127.0.0.1:<slot>            (default slot 28011)
  *   Linux / BSD  → Unix socket $XDG_RUNTIME_DIR/pcsx2.sock  (falls back to /tmp)
+ *                  (without XDG_RUNTIME_DIR we also try /run/user/<uid>/pcsx2.sock first)
  *   macOS        → Unix socket $TMPDIR/pcsx2.sock
  *   A slot other than 28011 appends ".<slot>" to the socket name.
  *   Override with PCSX2_PINE_SOCKET=<path>, or force TCP with PCSX2_PINE_TRANSPORT=tcp.
@@ -27,17 +28,34 @@
  */
 
 import * as net from 'node:net';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export const PINE_DEFAULT_SLOT = 28011;
 
-/** Unix socket path PCSX2 listens on for a given Pine slot (non-Windows). */
-export function pineSocketPath(slot: number = PINE_DEFAULT_SLOT, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
-  if (env.PCSX2_PINE_SOCKET) return env.PCSX2_PINE_SOCKET;
-  const runtimeDir = platform === 'darwin' ? env.TMPDIR : env.XDG_RUNTIME_DIR;
-  let p = runtimeDir ? path.join(runtimeDir, 'pcsx2.sock') : '/tmp/pcsx2.sock';
-  if (slot !== PINE_DEFAULT_SLOT) p += '.' + slot;
-  return p;
+/**
+ * Unix socket paths where PCSX2 may listen for a given Pine slot (non-Windows), most likely first.
+ * PCSX2 uses $XDG_RUNTIME_DIR, or /tmp when it is unset. The MCP server is often started by a
+ * client (e.g. the Claude desktop app) without XDG_RUNTIME_DIR while PCSX2 runs in the desktop
+ * session with it, so without XDG_RUNTIME_DIR we also look in /run/user/<uid>, the usual value.
+ */
+export function pineSocketCandidates(slot: number = PINE_DEFAULT_SLOT, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, uid: number | undefined = process.getuid?.()): string[] {
+  if (env.PCSX2_PINE_SOCKET) return [env.PCSX2_PINE_SOCKET];
+  const suffix = slot !== PINE_DEFAULT_SLOT ? '.' + slot : '';
+  const sock = (dir: string) => path.join(dir, 'pcsx2.sock') + suffix;
+  if (platform === 'darwin') return [env.TMPDIR ? sock(env.TMPDIR) : sock('/tmp')];
+  if (env.XDG_RUNTIME_DIR) return [sock(env.XDG_RUNTIME_DIR)];
+  const dirs = uid !== undefined ? [`/run/user/${uid}`, '/tmp'] : ['/tmp'];
+  return dirs.map(sock);
+}
+
+/**
+ * Unix socket path to connect to: the first candidate that exists, else PCSX2's own default
+ * ($XDG_RUNTIME_DIR, or /tmp when it is unset).
+ */
+export function pineSocketPath(slot: number = PINE_DEFAULT_SLOT, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, uid: number | undefined = process.getuid?.(), exists: (p: string) => boolean = fs.existsSync): string {
+  const candidates = pineSocketCandidates(slot, env, platform, uid);
+  return candidates.find(exists) ?? candidates[candidates.length - 1];
 }
 
 /** Whether Pine is reached over TCP (Windows) or a Unix socket (everything else). */

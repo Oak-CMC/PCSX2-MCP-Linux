@@ -100,7 +100,7 @@ npm test                    # builds the test servers, then runs every suite
 | Symptom | Fix |
 |---|---|
 | `pcsx2_connect`: DebugServer refused | A game must be running; the server starts on boot. Check that port 21512 is free. |
-| Pine ❌ | Enable PINE in Settings → Advanced. The socket is `$XDG_RUNTIME_DIR/pcsx2.sock`. |
+| Pine ❌ | Enable PINE in Settings → Advanced. The socket is `$XDG_RUNTIME_DIR/pcsx2.sock` (usually `/run/user/<uid>/pcsx2.sock`). The MCP server also looks there when its client starts it without `XDG_RUNTIME_DIR`; for any other location set `PCSX2_PINE_SOCKET=<path>` in the MCP config's `env`. |
 | AppImage won't start (FUSE) | Install `libfuse2t64`, or run `APPIMAGE_EXTRACT_AND_RUN=1 ./run-pcsx2.sh`. |
 | `GLIBC_2.38 not found` | The distro is too old. Use Ubuntu 24.04+, Fedora 39+ or Arch. |
 | Tools missing in Claude | Run `claude mcp list`, re-run `./setup-mcp.sh`, then restart `claude`. |
