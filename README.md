@@ -85,6 +85,17 @@ claude mcp list     # should show: pcsx2 ... ✓ Connected
 2. In another terminal, run `claude`.
 3. Ask: `Connect to PCSX2 and show me the thread list`.
 
+#### 7. Optional: run the test suite (from a clone)
+The release bundle does not include the test suite; it only has the end-to-end smoke test
+(see below). To run the differential tests, use a clone of this repository:
+```bash
+sudo apt install -y cmake ninja-build g++
+git clone https://github.com/Oak-CMC/PCSX2-MCP-Linux
+cd PCSX2-MCP-Linux/pcsx2-mcp-server
+npm install --include=dev   # dev dependencies are needed, otherwise tsc is missing
+npm test                    # builds the test servers, then runs every suite
+```
+
 #### Troubleshooting
 | Symptom | Fix |
 |---|---|
@@ -138,9 +149,14 @@ cd pcsx2-mcp-server && npm ci && npm run build      # MCP server only
 <a id="tests-linux"></a>
 ### Tests
 
+Run from a clone of this repository (the release bundle does not include these tests).
+They need Node.js 18+, CMake, Ninja and g++:
+
 ```bash
+sudo apt install -y cmake ninja-build g++
 cd pcsx2-mcp-server
-npm test            # builds the test servers, then runs every suite
+npm install --include=dev   # otherwise tsc is missing
+npm test                    # builds the test servers, then runs every suite
 ```
 
 - **DebugServer differential test** (`test/debugserver-diff.test.mjs`): the original
@@ -154,7 +170,8 @@ npm test            # builds the test servers, then runs every suite
   against the Linux MCP server with the Linux DebugServer and Pine over a Unix socket.
   All 30 tools and both resources must return identical text.
 - **Pine socket tests** (`test/pine-socket.test.mjs`).
-- **PCSX2 unit tests**: `core_test --gtest_filter='DebugServer*'` in the PCSX2 fork runs
+- **PCSX2 unit tests**: `core_test --gtest_filter='DebugServer*'`, in a PCSX2 built with
+  `pcsx2-plugin/linux/pcsx2-debugserver.patch` (`scripts/build-pcsx2-linux.sh`), runs
   the DebugServer against the real PCSX2 debug interfaces, breakpoints, expression parser and
   disassembler.
 - **End-to-end** (`tests/e2e/run-e2e.sh <pcsx2-qt or AppImage>`): boots the real PCSX2 under
