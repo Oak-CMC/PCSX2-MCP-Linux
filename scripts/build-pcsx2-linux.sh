@@ -104,6 +104,7 @@ cmake -S "$SRC" -B "$SRC/build" -GNinja \
 	-DCMAKE_MODULE_LINKER_FLAGS_INIT="$LDFLAGS" \
 	-DCMAKE_SHARED_LINKER_FLAGS_INIT="$LDFLAGS" \
 	-DCMAKE_PREFIX_PATH="$DEPS" \
+	-DCMAKE_BUILD_RPATH="$DEPS/lib" \
 	-DDISABLE_ADVANCE_SIMD=ON \
 	-DUSE_BACKTRACE=OFF
 
@@ -113,4 +114,6 @@ PATH="$DEPS/bin:$PATH" ninja -C "$SRC/build" -j"$JOBS" pcsx2-qt core_test
 echo "==> Running the DebugServer unit tests"
 LD_LIBRARY_PATH="$DEPS/lib" "$SRC/build/bin/core_test" --gtest_filter='DebugServer*'
 
-echo "Done: $SRC/build/bin/pcsx2-qt (deps in $DEPS)"
+echo "Done: $SRC/build/bin/pcsx2-qt"
+echo "      It loads its libraries (Qt, KDDockWidgets, ...) from $DEPS/lib, so keep that folder."
+echo "      If it reports a missing .so, run it with LD_LIBRARY_PATH=\"$DEPS/lib\"."

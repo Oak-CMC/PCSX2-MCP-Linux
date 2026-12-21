@@ -152,6 +152,18 @@ scripts/package-linux.sh pcsx2 ~/pcsx2-deps release # AppImage + MCP server -> r
 cd pcsx2-mcp-server && npm ci && npm run build      # MCP server only
 ```
 
+The source build (`pcsx2/build/bin/pcsx2-qt`) uses the libraries in the deps folder
+(`~/pcsx2-deps/lib` above, or `~/.cache/pcsx2-mcp/deps/lib` by default). The build script
+links that folder into the binary's search path, so it runs as is; keep the folder in place.
+A build made before this was added fails with an error such as
+`libkddockwidgets-qt6.so.3: cannot open shared object file`. Re-run the build script to relink
+it, or start it with the deps on the library path:
+
+```bash
+LD_LIBRARY_PATH=~/pcsx2-deps/lib pcsx2/build/bin/pcsx2-qt
+LD_LIBRARY_PATH=~/pcsx2-deps/lib tests/e2e/run-e2e.sh pcsx2/build/bin/pcsx2-qt
+```
+
 <a id="tests-linux"></a>
 ### Tests
 
