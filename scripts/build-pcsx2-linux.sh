@@ -60,7 +60,7 @@ if [ ! -f "$DEPS/lib/cmake/Qt6/Qt6Config.cmake" ]; then
 		"qt6-main=$QT_VERSION" "qt6-wayland=$QT_VERSION" ffmpeg sdl3 shaderc plutosvg plutovg rapidyaml=0.11.0 \
 		lz4-c zstd libpng libjpeg-turbo libwebp freetype fontconfig libcurl libpcap dbus libudev \
 		extra-cmake-modules wayland wayland-protocols libegl-devel xorg-libx11 xorg-libxrandr xorg-libxext \
-		xorg-libxi libxkbcommon zlib pkg-config nlohmann_json
+		xorg-libxi libxkbcommon zlib pkg-config nlohmann_json pulseaudio-client alsa-lib
 
 	# conda-forge's plutovg/plutosvg are built with meson and ship no CMake config.
 	for p in plutovg:1.3.3 plutosvg:0.0.8; do
@@ -96,10 +96,15 @@ fi
 
 echo "==> Configuring PCSX2"
 LDFLAGS="-fuse-ld=lld -L$DEPS/lib -Wl,-rpath-link,$DEPS/lib"
+# cubeb (PCSX2's default audio backend) only enables PulseAudio/ALSA when the compiler finds their
+# headers, and otherwise builds with no usable backend and no error. The headers from conda are in
+# $DEPS/include, which cubeb doesn't search by itself. -U repeats the check in an existing build folder.
 PATH="$DEPS/bin:$PATH" PKG_CONFIG_PATH="$DEPS/lib/pkgconfig:$DEPS/share/pkgconfig" \
 cmake -S "$SRC" -B "$SRC/build" -GNinja \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+	-UUSE_PULSE -UUSE_ALSA \
+	-DCMAKE_C_FLAGS="${CFLAGS:+$CFLAGS }-idirafter $DEPS/include" \
 	-DCMAKE_EXE_LINKER_FLAGS_INIT="$LDFLAGS" \
 	-DCMAKE_MODULE_LINKER_FLAGS_INIT="$LDFLAGS" \
 	-DCMAKE_SHARED_LINKER_FLAGS_INIT="$LDFLAGS" \
@@ -107,6 +112,12 @@ cmake -S "$SRC" -B "$SRC/build" -GNinja \
 	-DCMAKE_BUILD_RPATH="$DEPS/lib" \
 	-DDISABLE_ADVANCE_SIMD=ON \
 	-DUSE_BACKTRACE=OFF
+
+if ! grep -Eq '^USE_(PULSE|ALSA):INTERNAL=1$' "$SRC/build/CMakeCache.txt"; then
+	echo "error: cubeb found no PulseAudio or ALSA headers, so PCSX2 would have no sound." >&2
+	echo "       Install them (Ubuntu: sudo apt install libpulse-dev libasound2-dev) and run this again." >&2
+	exit 1
+fi
 
 echo "==> Building PCSX2"
 PATH="$DEPS/bin:$PATH" ninja -C "$SRC/build" -j"$JOBS" pcsx2-qt core_test
