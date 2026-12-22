@@ -10,11 +10,11 @@
 > Set breakpoints, read registers, disassemble MIPS, inspect memory — all via MCP tools.
 
 ```
-┌─────────────┐    stdio (MCP)    ┌─────────────────────┐    TCP:21512    ┌─────────────────┐
-│ AI Assistant │ ◄──────────────► │  pcsx2-mcp-server   │ ◄────────────► │  PCSX2 Emulator │
-│ (Antigravity │                  │  (Node.js bridge)    │                │  + DebugServer   │
-│  Claude etc) │                  │                      │ ◄────────────► │  + Pine IPC      │
-└─────────────┘                  └─────────────────────┘    TCP:28011    └─────────────────┘
+┌─────────────┐    stdio (MCP)    ┌─────────────────────┐    UNIX Socket  ┌─────────────────┐
+│ AI Assistant │ ◄──────────────► │  pcsx2-mcp-server   │ ◄────────────►  │  PCSX2 Emulator │
+│ (Antigravity │                  │  (Node.js bridge)    │                │  + DebugServer  │
+│  Claude etc) │                  │                      │ ◄────────────► │  + Pine IPC     │
+└─────────────┘                  └─────────────────────┘    UNIX Socket   └─────────────────┘
 ```
 
 ---
