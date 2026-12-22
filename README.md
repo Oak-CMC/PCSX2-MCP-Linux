@@ -205,7 +205,7 @@ npm test                    # builds the test servers, then runs every suite
 | | This Git Repo | GitHub Release (zip) |
 |---|---|---|
 | **Purpose** | Source code only | Ready-to-run package |
-| **PCSX2 binaries** | ❌ Not included | ✅ Pre-built `pcsx2-qt.exe` + all DLLs |
+| **PCSX2 binaries** | ❌ Not included | ✅ Pre-built `pcsx2-qt` + all .so files |
 | **PCSX2 full source** | ❌ Not included (see [upstream](https://github.com/PCSX2/pcsx2)) | ❌ Not included |
 | **DebugServer patch** | ✅ `pcsx2-plugin/DebugServer.cpp` + `.h` | ✅ Included (already compiled in) |
 | **MCP server source** | ✅ `pcsx2-mcp-server/src/` | ✅ Pre-built `dist/` + `node_modules/` |
@@ -242,7 +242,7 @@ That's it! Your AI assistant now has **30 debugging tools** for PS2.
 
 ## Manual MCP Configuration
 
-If `setup-mcp.bat` doesn't work or you want to configure manually:
+If `setup-mcp.sh` doesn't work or you want to configure manually:
 
 <details>
 <summary><b>Antigravity / Gemini</b></summary>
@@ -412,50 +412,6 @@ Translates MCP tool calls into DebugServer TCP commands. Also supports **Pine IP
 > "Look up function at 0x0072e5c0 in PS2Recomp"
 > "Set breakpoint at 0x0072e5c0 in PCSX2"
 > "Step through and compare register values"
-```
-
----
-
-## Architecture
-
-### Git Repository
-```
-PCSX2-MCP/                       ← source code only, lightweight
-├── pcsx2-plugin/
-│   ├── DebugServer.cpp          ← our custom patch for PCSX2 (this is the only PCSX2 modification)
-│   ├── DebugServer.h
-│   └── linux/                   ← Linux port: DebugServer.{h,cpp} + pcsx2-debugserver.patch
-├── tests/
-│   ├── debugserver/             ← fake emulator + CMake harness for the differential test
-│   └── e2e/                     ← end-to-end test against a real PCSX2 build
-├── scripts/                     ← build-pcsx2-linux.sh, package-linux.sh
-├── setup-mcp.sh / run-pcsx2.sh  ← Linux setup and launcher
-├── pcsx2-mcp-server/
-│   ├── src/index.ts             ← MCP server source (TypeScript)
-│   ├── src/debug-server-client.ts
-│   ├── src/pine-client.ts
-│   ├── package.json
-│   └── tsconfig.json
-├── README.md
-├── setup-mcp.bat
-└── package-release.ps1
-```
-
-### GitHub Release (zip)
-```
-PCSX2-MCP-v1.0.0-win64/          ← ready to run, everything pre-built
-├── pcsx2-qt.exe                 ← PCSX2 with DebugServer already compiled in
-├── *.dll                        ← Qt + runtime dependencies
-├── platforms/                   ← Qt platform plugins
-├── resources/                   ← PCSX2 shaders, GameDB, etc
-├── pcsx2-mcp-server/
-│   ├── dist/index.js            ← compiled MCP server
-│   └── node_modules/            ← pre-installed dependencies
-├── source/
-│   ├── DebugServer.cpp          ← patch source (GPL compliance)
-│   └── DebugServer.h
-├── setup-mcp.bat
-└── README.md
 ```
 
 ---
